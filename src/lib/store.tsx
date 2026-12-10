@@ -78,7 +78,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           <div
             key={t.id}
             className={`pointer-events-auto rounded-lg px-4 py-2.5 text-sm font-medium text-white shadow-lg ${
-              t.kind === "bad" ? "bg-red-700" : t.kind === "info" ? "bg-slate-800" : "bg-navy-800"
+              t.kind === "bad" ? "bg-red-700" : t.kind === "info" ? "bg-slate-800" : "bg-brand-800"
             }`}
           >
             {t.msg}

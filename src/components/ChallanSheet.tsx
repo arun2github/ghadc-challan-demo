@@ -35,7 +35,7 @@ function Copy({ c, n, label, dup }: { c: Challan; n: number; label: string; dup?
   ];
   return (
     <div className="relative overflow-hidden border border-navy-200 break-inside-avoid">
-      <div className="flex justify-between bg-navy-800 px-3.5 py-1.5 text-[10.5px] font-bold tracking-[0.25em] text-white">
+      <div className="flex justify-between bg-brand-800 px-3.5 py-1.5 text-[10.5px] font-bold tracking-[0.25em] text-white">
         <span>COPY {n} · {label}</span>
         <span>{dup ? "DUPLICATE" : ""}</span>
       </div>

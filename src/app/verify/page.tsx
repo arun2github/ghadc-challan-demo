@@ -31,11 +31,11 @@ export default function VerifyPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader icon={<BadgeCheck size={22} />} title="Verify a challan" sub="Check the payment status of any GHADC challan by number or QR scan" />
+      <PageHeader icon={<BadgeCheck size={22} />} title="Verify a challan" sub="Office use: confirm a challan is paid before releasing the service, by number or QR scan" />
       <Card>
         <form onSubmit={(e) => { e.preventDefault(); setNo(findChallan(s, q)?.no ?? null); }} className="flex gap-2">
-          <Input aria-label="Challan no." className="h-12 text-base" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. GHADC/26-27/000125" />
-          <Button type="submit" size="lg"><Search size={16} /> Verify</Button>
+          <Input aria-label="Challan no." className="h-12 shrink border-navy-200! bg-navy-50! px-5 text-base font-medium text-navy-800 shadow-inner placeholder:text-navy-500/60 focus:bg-white!" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. GHADC/26-27/000125" />
+          <Button type="submit" size="lg" className="shrink-0"><Search size={16} /> Verify</Button>
         </form>
         <p className="mt-1.5 text-xs text-slate-500">
           Demo numbers:{" "}

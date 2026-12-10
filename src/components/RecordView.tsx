@@ -73,9 +73,9 @@ function Panel({ rec, canBack, onBack, onClose, push }: { rec: Rec; canBack: boo
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-[60] print:hidden">
-      <button type="button" aria-label="Close details" className="absolute inset-0 cursor-default bg-slate-900/30 backdrop-blur-[2px]" onClick={onClose} />
-      <aside role="dialog" aria-modal="true" aria-label="Record details" className="drawer-right absolute inset-y-0 right-0 flex w-full max-w-[460px] flex-col bg-white shadow-2xl">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-6 print:hidden">
+      <button type="button" aria-label="Close details" className="absolute inset-0 cursor-default bg-slate-900/40 backdrop-blur-[3px]" onClick={onClose} />
+      <div role="dialog" aria-modal="true" aria-label="Record details" className="modal-in relative flex max-h-[92vh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-[22px] border border-black/[.06] bg-white shadow-[0_30px_80px_-20px_rgba(0,0,0,.45)] sm:max-h-[86vh] sm:rounded-[22px]">
         <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
           {canBack && (
             <button type="button" onClick={onBack} aria-label="Back" className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-slate-600 hover:bg-slate-100">
@@ -92,7 +92,7 @@ function Panel({ rec, canBack, onBack, onClose, push }: { rec: Rec; canBack: boo
           {rec.kind === "refund" && <RefundView id={rec.id} push={push} />}
           {rec.kind === "info" && <InfoView rec={rec} push={push} />}
         </div>
-      </aside>
+      </div>
     </div>
   );
 }

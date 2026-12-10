@@ -23,7 +23,7 @@ export const DESK_MENU: Record<RoleKey, DeskScreen[]> = {
   teller: [
     DASH,
     { id: "receive", label: "Receive payment", icon: ScanLine, desc: "Scan the challan, take the cash and print the receipt." },
-    { id: "received", label: "Received today", icon: ReceiptText, desc: "Every payment taken at this counter today, with receipts." },
+    { id: "received", label: "Payments received", icon: ReceiptText, desc: "Every payment taken at this counter, filter by date." },
   ],
   cashier: [
     DASH,

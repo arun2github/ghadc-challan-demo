@@ -75,7 +75,7 @@ function Panel({ rec, canBack, onBack, onClose, push }: { rec: Rec; canBack: boo
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-6 print:hidden">
       <button type="button" aria-label="Close details" className="absolute inset-0 cursor-default bg-slate-900/40 backdrop-blur-[3px]" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-label="Record details" className="modal-in relative flex max-h-[92vh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-[22px] border border-black/[.06] bg-white shadow-[0_30px_80px_-20px_rgba(0,0,0,.45)] sm:max-h-[86vh] sm:rounded-[22px]">
+      <div role="dialog" aria-modal="true" aria-label="Record details" className="modal-in relative flex max-h-[94vh] w-full max-w-[1040px] flex-col overflow-hidden rounded-t-[22px] border border-black/[.06] bg-white shadow-[0_30px_80px_-20px_rgba(0,0,0,.45)] sm:max-h-[92vh] sm:rounded-[22px]">
         <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
           {canBack && (
             <button type="button" onClick={onBack} aria-label="Back" className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-slate-600 hover:bg-slate-100">
@@ -87,7 +87,7 @@ function Panel({ rec, canBack, onBack, onClose, push }: { rec: Rec; canBack: boo
             <X size={18} />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        <div className="flex-1 overflow-y-auto px-6 py-5 sm:px-8">
           {rec.kind === "challan" && <ChallanView no={rec.no} push={push} />}
           {rec.kind === "refund" && <RefundView id={rec.id} push={push} />}
           {rec.kind === "info" && <InfoView rec={rec} push={push} />}
@@ -100,7 +100,7 @@ function Panel({ rec, canBack, onBack, onClose, push }: { rec: Rec; canBack: boo
 /* ---------------- building blocks ---------------- */
 function Head({ eyebrow, title, badge, amount }: { eyebrow: string; title: React.ReactNode; badge?: string; amount?: number }) {
   return (
-    <div className="mb-5">
+    <div className="mb-4">
       <div className="text-[12.5px] font-medium text-slate-500">{eyebrow}</div>
       <div className="mt-0.5 flex flex-wrap items-center gap-2">
         <h2 className="break-all text-[20px] font-semibold tracking-[-0.02em] text-slate-900">{title}</h2>
@@ -118,7 +118,7 @@ function Head({ eyebrow, title, badge, amount }: { eyebrow: string; title: React
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mb-5">
+    <section className="mb-4 last:mb-0">
       <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">{title}</h3>
       {children}
     </section>
@@ -129,7 +129,7 @@ function Rows({ rows }: { rows: [React.ReactNode, React.ReactNode][] }) {
   return (
     <dl className="divide-y divide-slate-100 rounded-[14px] bg-slate-50 px-4">
       {rows.map(([k, v], i) => (
-        <div key={i} className="flex justify-between gap-4 py-2.5 text-[13.5px]">
+        <div key={i} className="flex justify-between gap-4 py-2 text-[13.5px]">
           <dt className="shrink-0 text-slate-500">{k}</dt>
           <dd className="min-w-0 break-words text-right font-medium text-slate-900">{v ?? "—"}</dd>
         </div>
@@ -182,10 +182,17 @@ function ChallanView({ no, push }: { no: string; push: (r: Rec) => void }) {
 
   return (
     <>
+      <div className="grid gap-x-8 lg:grid-cols-2">
+      <div>
       <Head eyebrow={`Challan · ${c.dept}`} title={c.no} badge={st} amount={c.amt} />
       <Section title="Payer">
         <Rows rows={[["Name", c.payer], ["Mobile", c.mobile || "—"], ["District", c.district], ["Particulars", c.part || "—"]]} />
       </Section>
+      <Section title="Issued by">
+        <Rows rows={[["Officer", `${c.officer.name} · ${c.officer.id}`], ["Issued", `${dmy(c.date)} ${c.time}`]]} />
+      </Section>
+      </div>
+      <div>
       <Section title="Items">
         <div className="overflow-hidden rounded-[14px] border border-slate-200">
           {c.items.map((x, i) => (
@@ -204,9 +211,6 @@ function ChallanView({ no, push }: { no: string; push: (r: Rec) => void }) {
           <Rows rows={pay} />
         </Section>
       )}
-      <Section title="Issued by">
-        <Rows rows={[["Officer", `${c.officer.name} · ${c.officer.id}`], ["Department", c.dept], ["Issued", `${dmy(c.date)} ${c.time}`]]} />
-      </Section>
       <Section title="Timeline">
         <Timeline items={tl} />
       </Section>
@@ -219,6 +223,8 @@ function ChallanView({ no, push }: { no: string; push: (r: Rec) => void }) {
           ))}
         </Section>
       )}
+      </div>
+      </div>
     </>
   );
 }
@@ -232,6 +238,8 @@ function RefundView({ id, push }: { id: string; push: (r: Rec) => void }) {
   if (r.state === "Refunded") tl.push({ t: "Paid by the Accountant", d: `${dmy(r.paidDate)} · ${r.mode} · ${r.ref}`, tone: "ok" });
   return (
     <>
+      <div className="grid gap-x-8 lg:grid-cols-2">
+      <div>
       <Head eyebrow={`Refund · ${r.dept}`} title={r.id} badge={r.state} amount={r.amt} />
       <Section title="Challan">
         <div className="-mx-3">
@@ -244,6 +252,8 @@ function RefundView({ id, push }: { id: string; push: (r: Rec) => void }) {
       <Section title="Request">
         <Rows rows={[["Reason", r.reason], ["Remarks", r.rm || "—"], ["Raised by", r.by], ["Raised on", r.at]]} />
       </Section>
+      </div>
+      <div>
       {r.state === "Refunded" && (
         <Section title="Payment">
           <Rows rows={[["Mode", r.mode], ["Reference", r.ref], ["Paid on", dmy(r.paidDate)]]} />
@@ -252,6 +262,8 @@ function RefundView({ id, push }: { id: string; push: (r: Rec) => void }) {
       <Section title="Timeline">
         <Timeline items={tl} />
       </Section>
+      </div>
+      </div>
     </>
   );
 }
@@ -261,26 +273,32 @@ function InfoView({ rec, push }: { rec: Extract<Rec, { kind: "info" }>; push: (r
   const list = (rec.challans ?? []).map((no) => findChallan(s, no)).filter((c): c is NonNullable<typeof c> => !!c);
   return (
     <>
+      <div className="grid gap-x-8 lg:grid-cols-2">
+      <div>
       <Head eyebrow={rec.eyebrow} title={rec.title} badge={rec.badge} />
       <Section title="Summary">
         <Rows rows={rec.rows} />
       </Section>
+      </div>
+      <div>
       {rec.challans && (
         <Section title={`Challans (${list.length})`}>
           {list.length ? (
             <div className="-mx-3">
-              {list.slice(0, 50).map((c) => (
+              <div className="max-h-[56vh] overflow-y-auto">{list.slice(0, 50).map((c) => (
                 <LinkRow key={c.no} onClick={() => push({ kind: "challan", no: c.no })} right={<span className="num text-[13px] font-semibold text-slate-900">₹{inr(c.amt)}</span>}>
                   <div className="truncate font-medium text-slate-900">{c.no}</div>
                   <div className="truncate text-[12.5px] text-slate-500">{c.payer} · {displayStatus(s, c)}</div>
                 </LinkRow>
-              ))}
+              ))}</div>
             </div>
           ) : (
             <p className="text-[13.5px] text-slate-500">None</p>
           )}
         </Section>
       )}
+      </div>
+      </div>
     </>
   );
 }

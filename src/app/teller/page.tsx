@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { CheckCircle2, Lock, Printer, ScanLine, Store } from "lucide-react";
 import { useApp } from "@/lib/store";
-import { useRecord } from "@/components/RecordView";
+import { ChallanList } from "@/components/ChallanList";
 import { DeskDashboard } from "@/components/DeskDashboard";
 import { getDesk, setDesk } from "@/lib/session";
 import { screenOf, useDeskView } from "@/lib/deskNav";
@@ -16,7 +16,6 @@ import { Badge, Button, Card, Confirm, ConfirmState, Empty, Input, KV, Modal, Ms
 
 export default function TellerPage() {
   const { s, mutate, toast } = useApp();
-  const rec = useRecord();
   const screen = useDeskView("teller");
   const [k, setK] = useState<string>(() => getDesk()?.counter ?? "C1");
   const [q, setQ] = useState("");
@@ -187,22 +186,7 @@ export default function TellerPage() {
         )}
 
         {screen === "received" && (
-        <Card title="Received today" actions={<span className="num text-sm font-semibold text-navy-800">₹{inr(sum(l))}</span>} bodyClass="p-3">
-          <Table>
-            <thead><tr><th className={th}>Time</th><th className={th}>Challan no.</th><th className={th}>Payer</th><th className={thR}>Amount (₹)</th></tr></thead>
-            <tbody>
-              {l.slice().reverse().map((x) => (
-                <tr key={x.no} {...rec({ kind: "challan", no: x.no }, x.no)}>
-                  <td className={td}>{x.paidTime}</td>
-                  <td className={td + " whitespace-nowrap"}><button type="button" onClick={() => setReceipt(x.no)} className="cursor-pointer font-medium text-navy-600 hover:underline">{x.no}</button></td>
-                  <td className={td}>{x.payer}<div className="text-xs text-slate-500">{x.dept}</div></td>
-                  <td className={tdR}>{inr(x.amt)}</td>
-                </tr>
-              ))}
-              {!l.length && <Empty cols={4}>No payments yet</Empty>}
-            </tbody>
-          </Table>
-        </Card>
+          <ChallanList base={s.challans.filter((c) => c.status === "Paid" && c.counter === k)} title={`Received at ${CN[k]}`} />
         )}
       </div>
 

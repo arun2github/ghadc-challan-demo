@@ -43,7 +43,7 @@ export function Card({ title, actions, children, className, bodyClass }: { title
       {(title || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
           {title && (typeof title === "string" ? <h2 className="text-[17px] font-semibold tracking-[-0.022em] text-slate-900">{title}</h2> : <div className="min-w-0 max-w-full">{title}</div>)}
-          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+          {actions && <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{actions}</div>}
         </header>
       )}
       <div className={cx(!/(^|\s)p[xytrbl]?-/.test(bodyClass ?? "") && "p-6", bodyClass)}>{children}</div>
@@ -62,7 +62,7 @@ export function PageHeader({ title, sub, actions, icon }: { title: string; sub?:
           {sub && <div className="mt-1 text-[14px] text-slate-500">{sub}</div>}
         </div>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">{actions}</div>}
     </div>
   );
 }
@@ -134,11 +134,13 @@ export function Field({ label, htmlFor, hint, error, className, children, requir
   );
 }
 
+/** inputCls is full-width; a caller that sets its own width (w-auto, w-40…) gets that instead of w-full. */
+const fieldCls = (extra?: string) => (/(^|\s)w-/.test(extra ?? "") ? inputCls.replace(/(^|\s)w-full(?=\s|$)/, "") : inputCls);
 export function Input(p: React.ComponentProps<"input">) {
-  return <input {...p} className={cx(inputCls, "read-only:bg-slate-100", p.className)} />;
+  return <input {...p} className={cx(fieldCls(p.className), "read-only:bg-slate-100", p.className)} />;
 }
 export function Select({ className, ...p }: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...p} className={cx(inputCls, "select-chevron cursor-pointer pr-11", className)} />;
+  return <select {...p} className={cx(fieldCls(className), "select-chevron cursor-pointer pr-11", className)} />;
 }
 
 /* ---------------- Alert ---------------- */

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Building2, Plus, Printer, Search, Trash2 } from "lucide-react";
 import { useApp } from "@/lib/store";
+import { ChallanList } from "@/components/ChallanList";
 import { useRecord } from "@/components/RecordView";
 import { DeskDashboard } from "@/components/DeskDashboard";
 import { getDesk, setDesk } from "@/lib/session";
@@ -12,7 +13,7 @@ import { CANCEL_REASONS, CN, DEPTS, DISTRICTS, OFF, RF_REASONS, SERVICES, curFY,
 import { closedDay, displayStatus, findChallan, lapsed, log, payable, refunded } from "@/lib/sel";
 import { makeChallan } from "@/lib/seed";
 import { ChallanSheet } from "@/components/ChallanSheet";
-import { Badge, Button, Card, cx, Empty, Field, Input, KV, Modal, Msg, PageHeader, Seg, Select, Table, td, tdR, th, thR } from "@/components/ui";
+import { Badge, Button, Card, cx, Empty, Field, Input, KV, Modal, Msg, PageHeader, Select, Table, td, tdR, th, thR } from "@/components/ui";
 import type { Challan } from "@/lib/types";
 
 type Form = { dept: string; code: string; year: string; amt: string; extra: { desc: string; amt: string }[]; payer: string; mobile: string; district: string; part: string };
@@ -20,11 +21,9 @@ const blank = (dept: string): Form => ({ dept, code: SERVICES.find((s) => s.dept
 
 export default function DepartmentPage() {
   const { s, mutate, toast } = useApp();
-  const rec = useRecord();
   const screen = useDeskView("department");
   const [f, setF] = useState<Form>(() => blank(getDesk()?.dept ?? "Taxation Department"));
   const [err, setErr] = useState<Record<string, string>>({});
-  const [view, setView] = useState<"today" | "lapsed" | "refund">("today");
   const [confirmNew, setConfirmNew] = useState(false);
   const [show, setShow] = useState<{ no: string; dup: boolean } | null>(null);
   const [cancelNo, setCancelNo] = useState<string | null>(null);
@@ -40,10 +39,7 @@ export default function DepartmentPage() {
   const total = (+amt || 0) + f.extra.reduce((a, x) => a + (+x.amt || 0), 0);
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
 
-  const mineToday = s.challans.filter((c) => c.dept === f.dept && c.date === s.today).reverse();
-  const mineLapsed = s.challans.filter((c) => c.dept === f.dept && lapsed(s, c)).reverse();
   const nReq = s.refunds.filter((r) => r.dept === f.dept && r.state === "Requested").length;
-  const rows = view === "today" ? mineToday : mineLapsed;
 
   function validate() {
     const e: Record<string, string> = {};
@@ -79,7 +75,6 @@ export default function DepartmentPage() {
 
   function reissue(c: Challan) {
     setF({ dept: c.dept, code: c.items[0].code!, year: c.items[0].year, amt: String(c.items[0].amt), extra: c.items.slice(1).map((x) => ({ desc: x.name, amt: String(x.amt) })), payer: c.payer, mobile: c.mobile, district: c.district, part: c.part });
-    setView("today");
     setDeskView("department", "new");
     toast("Details copied into a new challan", "info");
   }
@@ -206,45 +201,29 @@ export default function DepartmentPage() {
       )}
 
       {/* Lists */}
-      {(screen === "register" || screen === "refunds") && (
-      <Card
-        title={screen === "refunds" ? "Refund requests" : "Challan register"}
-        actions={screen === "register" ? <Seg value={view === "refund" ? "today" : view} onChange={setView} items={[{ v: "today", label: "Today", count: mineToday.length }, { v: "lapsed", label: "Lapsed", count: mineLapsed.length }]} /> : nReq ? <Badge s="Pending">{nReq} with Supervisor</Badge> : undefined}
-      >
-        {screen === "refunds" ? (
-          <RefundDesk dept={f.dept} onInitiate={setRfNo} />
-        ) : (
-          <Table>
-            <thead>
-              <tr><th className={th}>Challan no.</th><th className={th}>{view === "today" ? "Time" : "Date"}</th><th className={th}>Payer</th><th className={th}>Service</th><th className={thR}>Amount (₹)</th><th className={th}>Status</th><th className={thR}>Actions</th></tr>
-            </thead>
-            <tbody>
-              {rows.map((c) => (
-                <tr key={c.no} {...rec({ kind: "challan", no: c.no }, c.no)}>
-                  <td className={td + " whitespace-nowrap font-medium"}>{c.no}</td>
-                  <td className={td}>{view === "today" ? c.time : dmy(c.date)}</td>
-                  <td className={td}>{c.payer}</td>
-                  <td className={td}>{c.items[0].name}{c.items.length > 1 && <span className="text-slate-500"> +{c.items.length - 1}</span>}</td>
-                  <td className={tdR}>{inr(c.amt)}</td>
-                  <td className={td}><Badge s={displayStatus(s, c)} /></td>
-                  <td className={td + " text-right"}>
-                    <div className="inline-flex gap-1.5">
-                      {view === "lapsed" ? (
-                        <Button size="sm" onClick={() => reissue(c)}>Reissue</Button>
-                      ) : (
-                        <>
-                          <Button size="sm" variant="outline" onClick={() => reprint(c.no)}><Printer size={13} /> Reprint</Button>
-                          {payable(s, c) && <Button size="sm" variant="danger" onClick={() => setCancelNo(c.no)}>Cancel</Button>}
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {!rows.length && <Empty cols={7}>{view === "today" ? "No challans generated today" : "No lapsed challans"}</Empty>}
-            </tbody>
-          </Table>
-        )}
+      {screen === "register" && (
+        <ChallanList
+          base={s.challans.filter((c) => c.dept === f.dept)}
+          title="Challan register"
+          showDept={false}
+          actions={(c) => (
+            <div className="inline-flex gap-1.5">
+              {lapsed(s, c) ? (
+                <Button size="sm" onClick={() => reissue(c)}>Reissue</Button>
+              ) : (
+                <>
+                  <Button size="sm" variant="outline" onClick={() => reprint(c.no)}><Printer size={13} /> Reprint</Button>
+                  {payable(s, c) && <Button size="sm" variant="danger" onClick={() => setCancelNo(c.no)}>Cancel</Button>}
+                </>
+              )}
+            </div>
+          )}
+        />
+      )}
+
+      {screen === "refunds" && (
+      <Card title="Refund requests" actions={nReq ? <Badge s="Pending">{nReq} with Supervisor</Badge> : undefined}>
+        <RefundDesk dept={f.dept} onInitiate={setRfNo} />
       </Card>
       )}
 

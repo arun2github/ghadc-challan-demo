@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Calculator, CheckCircle2, Download, FileSpreadsheet, FileText } from "lucide-react";
 import { useApp } from "@/lib/store";
+import { ChallanList } from "@/components/ChallanList";
 import { useRecord } from "@/components/RecordView";
 import { DeskDashboard } from "@/components/DeskDashboard";
 import { screenOf, useDeskView } from "@/lib/deskNav";
@@ -93,7 +94,7 @@ export default function AccountantPage() {
           ))}
         </div>
       </Card>
-      <DaysTable mode="reconcile" onPick={setD} />
+      <ChallanList base={s.challans} />
       </>
       )}
 

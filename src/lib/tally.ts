@@ -1,5 +1,5 @@
 import { dmy } from "./format";
-import { CN } from "./masters";
+import { BANKS, CN, SERVICES } from "./masters";
 import { displayStatus, findChallan } from "./sel";
 import type { AppState } from "./types";
 
@@ -10,7 +10,16 @@ export const tallyCount = (s: AppState, d: string) =>
   s.refunds.filter((r) => r.state === "Refunded" && r.paidDate === d).length +
   (s.dep[d] ? s.dep[d].lines.length : 0);
 
-export function tallyXml(s: AppState, d: string) {
+const COMPANY = "Garo Hills Autonomous District Council";
+/** Tally groups the ledgers are created under. Change here if the council's chart of accounts differs. */
+export const INCOME_GROUP = "Direct Incomes";
+export const BANK_GROUP = "Bank Accounts";
+
+const envelope = (report: string, msgs: string[]) =>
+  `<ENVELOPE>\n <HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER>\n <BODY>\n  <IMPORTDATA>\n   <REQUESTDESC><REPORTNAME>${report}</REPORTNAME><STATICVARIABLES><SVCURRENTCOMPANY>${COMPANY}</SVCURRENTCOMPANY></STATICVARIABLES></REQUESTDESC>\n   <REQUESTDATA>\n${msgs.join("\n")}\n   </REQUESTDATA>\n  </IMPORTDATA>\n </BODY>\n</ENVELOPE>`;
+
+/** Voucher XML blocks (Receipt / Payment / Contra) for one business day. */
+function dayVouchers(s: AppState, d: string): string[] {
   const P = s.challans.filter((c) => c.date === d && c.status === "Paid");
   const dep = s.dep[d];
   const dt = d.replace(/-/g, "");
@@ -35,8 +44,34 @@ export function tallyXml(s: AppState, d: string) {
       v.push(V("Contra", "DEP/" + dt + (a.length > 1 ? "/" + (i + 1) : ""), dep.date.replace(/-/g, ""), "Cash deposited | " + x.bank + " | Slip " + x.slip,
         L("Cash", false, x.amount) + "\n" + L(bl, true, x.amount)));
     });
-  return `<ENVELOPE>\n <HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER>\n <BODY>\n  <IMPORTDATA>\n   <REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME><STATICVARIABLES><SVCURRENTCOMPANY>Garo Hills Autonomous District Council</SVCURRENTCOMPANY></STATICVARIABLES></REQUESTDESC>\n   <REQUESTDATA>\n${v.join("\n")}\n   </REQUESTDATA>\n  </IMPORTDATA>\n </BODY>\n</ENVELOPE>`;
+  return v;
 }
+
+/** Vouchers for one business day (Gateway of Tally › Import › Vouchers). */
+export const tallyXml = (s: AppState, d: string) => envelope("Vouchers", dayVouchers(s, d));
+
+/** Vouchers for several business days in one file, oldest first. */
+export const tallyRangeXml = (s: AppState, days: string[]) => envelope("Vouchers", [...days].sort().flatMap((d) => dayVouchers(s, d)));
+
+/** Every ledger the voucher files use, with its Tally group. "Cash" is built into Tally and is left out. */
+export function tallyLedgers(s: AppState) {
+  const m = new Map<string, string>();
+  SERVICES.forEach((x) => m.set(x.ledger, INCOME_GROUP));
+  s.challans.forEach((c) => c.items.forEach((x) => m.set(x.ledger, INCOME_GROUP)));
+  BANKS.forEach((b) => m.set(b + ", Tura", BANK_GROUP));
+  Object.values(s.dep).forEach((dp) => dp.lines.forEach((x) => m.set(/, Tura$/.test(x.bank) ? x.bank : x.bank + ", Tura", BANK_GROUP)));
+  return [...m].map(([name, group]) => ({ name, group })).sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
+}
+
+/** Ledger masters to import once before the first voucher file (Import › Masters). */
+export const tallyMastersXml = (s: AppState) =>
+  envelope(
+    "All Masters",
+    tallyLedgers(s).map(
+      (l) =>
+        `   <TALLYMESSAGE xmlns:UDF="TallyUDF">\n    <LEDGER NAME="${esc(l.name)}" ACTION="Create">\n     <NAME.LIST><NAME>${esc(l.name)}</NAME></NAME.LIST>\n     <PARENT>${esc(l.group)}</PARENT><ISBILLWISEON>No</ISBILLWISEON><AFFECTSSTOCK>No</AFFECTSSTOCK>\n    </LEDGER>\n   </TALLYMESSAGE>`,
+    ),
+  );
 
 export function registerCsv(s: AppState, d: string) {
   const q = (v: unknown) => '"' + String(v ?? "").replace(/"/g, '""') + '"';

@@ -3,12 +3,16 @@
 import { useState } from "react";
 import { Building2, Plus, Printer, Search, Trash2 } from "lucide-react";
 import { useApp } from "@/lib/store";
+import { useRecord } from "@/components/RecordView";
+import { DeskDashboard } from "@/components/DeskDashboard";
+import { getDesk, setDesk } from "@/lib/session";
+import { screenOf, setDeskView, useDeskView } from "@/lib/deskNav";
 import { digits, dmy, fy, inr, nowHM, pad, words } from "@/lib/format";
 import { CANCEL_REASONS, CN, DEPTS, DISTRICTS, OFF, RF_REASONS, SERVICES, curFY, fyList, svc } from "@/lib/masters";
 import { closedDay, displayStatus, findChallan, lapsed, log, payable, refunded } from "@/lib/sel";
 import { makeChallan } from "@/lib/seed";
 import { ChallanSheet } from "@/components/ChallanSheet";
-import { Badge, Button, Card, Empty, Field, Input, KV, Modal, Msg, PageHeader, Seg, Select, Table, td, tdR, th, thR, trHover } from "@/components/ui";
+import { Badge, Button, Card, cx, Empty, Field, Input, KV, Modal, Msg, PageHeader, Seg, Select, Table, td, tdR, th, thR } from "@/components/ui";
 import type { Challan } from "@/lib/types";
 
 type Form = { dept: string; code: string; year: string; amt: string; extra: { desc: string; amt: string }[]; payer: string; mobile: string; district: string; part: string };
@@ -16,7 +20,9 @@ const blank = (dept: string): Form => ({ dept, code: SERVICES.find((s) => s.dept
 
 export default function DepartmentPage() {
   const { s, mutate, toast } = useApp();
-  const [f, setF] = useState<Form>(() => blank("Taxation Department"));
+  const rec = useRecord();
+  const screen = useDeskView("department");
+  const [f, setF] = useState<Form>(() => blank(getDesk()?.dept ?? "Taxation Department"));
   const [err, setErr] = useState<Record<string, string>>({});
   const [view, setView] = useState<"today" | "lapsed" | "refund">("today");
   const [confirmNew, setConfirmNew] = useState(false);
@@ -74,7 +80,7 @@ export default function DepartmentPage() {
   function reissue(c: Challan) {
     setF({ dept: c.dept, code: c.items[0].code!, year: c.items[0].year, amt: String(c.items[0].amt), extra: c.items.slice(1).map((x) => ({ desc: x.name, amt: String(x.amt) })), payer: c.payer, mobile: c.mobile, district: c.district, part: c.part });
     setView("today");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setDeskView("department", "new");
     toast("Details copied into a new challan", "info");
   }
 
@@ -84,17 +90,21 @@ export default function DepartmentPage() {
     <>
       <PageHeader
         icon={<Building2 size={22} />}
-        title="Department"
+        title={screen === "dashboard" ? "Department" : screenOf("department", screen).label}
         sub={<>Assessing Officer <b className="text-slate-700">{o.id}</b> · {o.name} · {f.dept}</>}
         actions={
-          <Select aria-label="Department" className="w-full sm:w-auto sm:min-w-[260px]" value={f.dept} onChange={(e) => { setF(blank(e.target.value)); setErr({}); }}>
+          <Select aria-label="Department" className="w-full sm:w-auto sm:min-w-[260px]" value={f.dept} onChange={(e) => { setF(blank(e.target.value)); setErr({}); setDesk({ role: "department", dept: e.target.value }); }}>
             {DEPTS.map((d) => <option key={d}>{d}</option>)}
           </Select>
         }
       />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
+      {screen === "dashboard" && <DeskDashboard role="department" dept={f.dept} />}
+
+      {(screen === "new" || screen === "verify") && (
+      <div className={cx("grid items-start gap-5", screen === "new" && "lg:grid-cols-[3fr_2fr]")}>
         {/* New challan */}
+        {screen === "new" && (
         <Card title="New challan" actions={shut ? <Badge s="Closed">Day closed</Badge> : <span className="text-xs text-slate-500">Valid for payment today only</span>}>
           <div className="grid gap-x-4 gap-y-3.5 sm:grid-cols-2">
             <Field label="Service" htmlFor="svc" className="sm:col-span-2" required>
@@ -158,10 +168,12 @@ export default function DepartmentPage() {
             {shut && <span className="text-sm text-slate-500">Cashier has closed the day</span>}
           </div>
         </Card>
+        )}
 
         {/* Verify */}
         <div className="space-y-5">
-          <Card title="Verify payment">
+          {screen === "verify" && (
+          <Card title="Verify payment" className="max-w-2xl">
             <form onSubmit={(e) => { e.preventDefault(); setVres(findChallan(s, vq) ?? null); }} className="flex gap-2">
               <Input aria-label="Challan no." className="h-11 text-base" value={vq} onChange={(e) => setVq(e.target.value)} placeholder="Scan QR or enter challan no." />
               <Button type="submit" className="h-11"><Search size={16} /> Check</Button>
@@ -178,6 +190,8 @@ export default function DepartmentPage() {
                 <Msg kind="bad" className="mt-3"><b>{displayStatus(s, vres).toUpperCase()}</b> · {vres.no}</Msg>
               ))}
           </Card>
+          )}
+          {screen === "new" && (
           <Card title="Rules for this desk" bodyClass="p-5 text-[13px] leading-relaxed text-slate-600">
             <ul className="list-disc space-y-1 pl-4">
               <li>Payer pays <b>in cash at the GHADC counter</b>, Tura, on the same day.</li>
@@ -186,16 +200,18 @@ export default function DepartmentPage() {
               <li>Refunds need <b>Supervisor approval</b>; the Accountant pays them.</li>
             </ul>
           </Card>
+          )}
         </div>
       </div>
+      )}
 
       {/* Lists */}
+      {(screen === "register" || screen === "refunds") && (
       <Card
-        className="mt-5"
-        title="Challan register"
-        actions={<Seg value={view} onChange={setView} items={[{ v: "today", label: "Today", count: mineToday.length }, { v: "lapsed", label: "Lapsed", count: mineLapsed.length }, { v: "refund", label: "Refunds", count: nReq }]} />}
+        title={screen === "refunds" ? "Refund requests" : "Challan register"}
+        actions={screen === "register" ? <Seg value={view === "refund" ? "today" : view} onChange={setView} items={[{ v: "today", label: "Today", count: mineToday.length }, { v: "lapsed", label: "Lapsed", count: mineLapsed.length }]} /> : nReq ? <Badge s="Pending">{nReq} with Supervisor</Badge> : undefined}
       >
-        {view === "refund" ? (
+        {screen === "refunds" ? (
           <RefundDesk dept={f.dept} onInitiate={setRfNo} />
         ) : (
           <Table>
@@ -204,7 +220,7 @@ export default function DepartmentPage() {
             </thead>
             <tbody>
               {rows.map((c) => (
-                <tr key={c.no} className={trHover}>
+                <tr key={c.no} {...rec({ kind: "challan", no: c.no }, c.no)}>
                   <td className={td + " whitespace-nowrap font-medium"}>{c.no}</td>
                   <td className={td}>{view === "today" ? c.time : dmy(c.date)}</td>
                   <td className={td}>{c.payer}</td>
@@ -230,6 +246,7 @@ export default function DepartmentPage() {
           </Table>
         )}
       </Card>
+      )}
 
       {/* Confirm with payer */}
       <Modal
@@ -295,6 +312,7 @@ function CancelModal({ no, onClose }: { no: string | null; onClose: () => void }
 /* ---------------- Refund desk ---------------- */
 function RefundDesk({ dept, onInitiate }: { dept: string; onInitiate: (no: string) => void }) {
   const { s } = useApp();
+  const rec = useRecord();
   const [q, setQ] = useState("");
   const [qq, setQq] = useState("");
   const mine = s.refunds.filter((r) => r.dept === dept).slice().reverse();
@@ -314,7 +332,7 @@ function RefundDesk({ dept, onInitiate }: { dept: string; onInitiate: (no: strin
               {res.map((c) => {
                 const r = refunded(s, c.no);
                 return (
-                  <tr key={c.no} className={trHover}>
+                  <tr key={c.no} {...rec({ kind: "challan", no: c.no }, c.no)}>
                     <td className={td + " whitespace-nowrap font-medium"}>{c.no}</td><td className={td}>{dmy(c.date)}</td><td className={td}>{c.payer}</td><td className={td}>{c.mobile}</td>
                     <td className={tdR}>{inr(c.amt)}</td><td className={tdR}>{r ? inr(r) : "—"}</td>
                     <td className={td + " text-right"}>{r < c.amt ? <Button size="sm" onClick={() => onInitiate(c.no)}>Initiate refund</Button> : <span className="text-xs text-slate-500">Fully refunded</span>}</td>
@@ -333,7 +351,7 @@ function RefundDesk({ dept, onInitiate }: { dept: string; onInitiate: (no: strin
           <thead><tr><th className={th}>Refund no.</th><th className={th}>Challan no.</th><th className={th}>Payer</th><th className={thR}>Amount (₹)</th><th className={th}>Reason</th><th className={th}>Status</th><th className={th}>Remarks</th></tr></thead>
           <tbody>
             {mine.map((r) => (
-              <tr key={r.id} className={trHover}>
+              <tr key={r.id} {...rec({ kind: "refund", id: r.id }, r.id)}>
                 <td className={td + " whitespace-nowrap font-medium"}>{r.id}</td><td className={td + " whitespace-nowrap"}>{r.no}</td><td className={td}>{r.payer}</td>
                 <td className={tdR}>{inr(r.amt)}</td><td className={td}>{r.reason}</td><td className={td}><Badge s={r.state} /></td>
                 <td className={td + " text-[13px] text-slate-600"}>{r.state === "Refunded" ? `${r.mode} · ${r.ref}` : r.decRm || "Awaiting Supervisor"}</td>

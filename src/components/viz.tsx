@@ -68,7 +68,7 @@ export function Columns({ data, aLabel, bLabel }: { data: { label: string; a: nu
         <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-brand-600" />{aLabel}</span>
         <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-[#c7c7cc]" />{bLabel}</span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`${aLabel} vs ${bLabel} by hour`}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`${aLabel} vs ${bLabel}`}>
         <defs>
           <linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2997ff" /><stop offset="1" stopColor="#0071e3" /></linearGradient>
           <linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#d2d2d7" /><stop offset="1" stopColor="#b8b8bd" /></linearGradient>
@@ -109,7 +109,7 @@ export function Donut({ data, center, sub }: { data: { label: string; value: num
   return (
     <div className="flex flex-col items-center gap-5 sm:flex-row">
       <div className="relative h-40 w-40 shrink-0">
-        <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90" role="img" aria-label="Collection share by department">
+        <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90" role="img" aria-label="Collection share">
           <circle cx="70" cy="70" r={R} fill="none" stroke="var(--color-navy-50)" strokeWidth="18" />
           {data.map((d, i) => {
             const len = lens[i];
@@ -166,5 +166,21 @@ export function HBars({ data }: { data: { label: string; value: number; note: Re
         </li>
       ))}
     </ul>
+  );
+}
+
+/* Titled chart panel used by the main and desk dashboards. */
+export function ChartCard({ title, sub, icon, children, delay = 0 }: { title: string; sub: string; icon: React.ReactNode; children: React.ReactNode; delay?: number }) {
+  return (
+    <Reveal delay={delay} className="rounded-[18px] border border-black/[.06] bg-white p-5">
+      <div className="mb-4 flex items-start gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-navy-50 text-navy-700">{icon}</span>
+        <div>
+          <h3 className="font-semibold tracking-[-0.02em] text-slate-900">{title}</h3>
+          <p className="text-xs text-slate-500">{sub}</p>
+        </div>
+      </div>
+      {children}
+    </Reveal>
   );
 }

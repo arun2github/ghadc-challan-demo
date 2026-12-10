@@ -1,58 +1,45 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Check, ClipboardList, ShieldCheck, X } from "lucide-react";
+import { Check, ShieldCheck, X } from "lucide-react";
 import { useApp } from "@/lib/store";
+import { useRecord } from "@/components/RecordView";
+import { DeskDashboard } from "@/components/DeskDashboard";
+import { screenOf, useDeskView } from "@/lib/deskNav";
 import { dmy, inr, nowHM } from "@/lib/format";
 import { CN, DEPTS, OFF, SERVICES } from "@/lib/masters";
-import { findChallan, log } from "@/lib/sel";
-import { Badge, Button, Card, Empty, Field, Input, KV, Kpi, Modal, Msg, PageHeader, Seg, Table, td, tdR, th, thR, trHover } from "@/components/ui";
+import { exceptions, findChallan, log } from "@/lib/sel";
+import { Badge, Button, Card, Empty, Field, Input, KV, Modal, Msg, PageHeader, Table, td, tdR, th, thR } from "@/components/ui";
 
 type View = "rf" | "ex" | "svc" | "off" | "log";
 
 export default function SupervisorPage() {
   const { s } = useApp();
-  const [v, setV] = useState<View>("rf");
+  const rec = useRecord();
+  const screen = useDeskView("supervisor");
+  const v: View = ({ approvals: "rf", exceptions: "ex", services: "svc", officers: "off", log: "log" } as Record<string, View>)[screen] ?? "rf";
   const [dec, setDec] = useState<{ id: string; ok: boolean } | null>(null);
 
   const pending = s.refunds.filter((r) => r.state === "Requested");
-  const ex: { d: string; t: string; x: string; sev: "high" | "mid" }[] = [];
-  s.challans.filter((c) => c.status === "Cancelled").forEach((c) => ex.push({ d: dmy(c.date), t: "Cancelled", x: `${c.no} · ₹${inr(c.amt)} · ${c.cancel!.reason} · ${c.cancel!.rm} · by ${c.cancel!.by.id}`, sev: "mid" }));
-  s.challans.filter((c) => c.reprints).forEach((c) => ex.push({ d: dmy(c.date), t: "Reprinted", x: `${c.no} · ${c.reprints}× · ${c.officer.id}`, sev: "mid" }));
-  Object.entries(s.hand).filter(([, h]) => h.copies !== h.n).forEach(([k, h]) => ex.push({ d: dmy(k.split("|")[0]), t: "Copy 1 short", x: `${CN[k.split("|")[1]]} · ${h.copies} of ${h.n} received · ${h.rm}`, sev: "high" }));
-  Object.entries(s.hand).filter(([, h]) => h.var).forEach(([k, h]) => ex.push({ d: dmy(k.split("|")[0]), t: "Cash difference", x: `${CN[k.split("|")[1]]} · ₹${inr(h.var)} · ${h.rm}`, sev: "high" }));
-  s.batches.filter((b) => !b.posted).forEach((b) => ex.push({ d: dmy(b.date), t: "Tally not confirmed", x: `File downloaded ${b.at} · posting not confirmed`, sev: "mid" }));
-  Object.keys(s.days).filter((d) => !s.dep[d]).forEach((d) => ex.push({ d: dmy(d), t: "Deposit pending", x: "Day closed, bank deposit not entered", sev: "high" }));
-  const refunded = s.refunds.filter((r) => r.state === "Refunded");
+  const ex = exceptions(s);
 
   return (
     <>
-      <PageHeader icon={<ShieldCheck size={22} />} title="Supervisor" sub="Finance Officer · approvals, exceptions and masters" />
+      <PageHeader icon={<ShieldCheck size={22} />} title={screen === "dashboard" ? "Supervisor" : screenOf("supervisor", screen).label} sub="Finance Officer · approvals, exceptions and masters" />
 
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi tone="gold" label="Awaiting approval" value={pending.length} sub={`₹${inr(pending.reduce((a, r) => a + r.amt, 0))}`} icon={<ClipboardList size={16} />} />
-        <Kpi tone="navy" label="Approved, unpaid" value={s.refunds.filter((r) => r.state === "Approved").length} sub="With Accountant" />
-        <Kpi tone="green" label="Refunded" value={refunded.length} sub={`₹${inr(refunded.reduce((a, r) => a + r.amt, 0))}`} />
-        <Kpi label="Open exceptions" value={ex.length} sub={`${ex.filter((e) => e.sev === "high").length} high priority`} icon={<AlertTriangle size={16} />} />
-      </div>
+      {screen === "dashboard" && <DeskDashboard role="supervisor" />}
 
+      {screen !== "dashboard" && (
       <Card
-        title={
-          <Seg value={v} onChange={setV} items={[
-            { v: "rf", label: "Refund approvals", count: pending.length },
-            { v: "ex", label: "Exceptions", count: ex.length },
-            { v: "svc", label: "Services" },
-            { v: "off", label: "Officers" },
-            { v: "log", label: "Activity log" },
-          ]} />
-        }
+        title={screenOf("supervisor", screen).label}
+        actions={v === "rf" ? (pending.length ? <Badge s="Pending">{pending.length} awaiting</Badge> : undefined) : v === "ex" ? <span className="text-xs text-slate-500">{ex.length} open · {ex.filter((e) => e.sev === "high").length} high priority</span> : undefined}
       >
         {v === "rf" && (
           <Table>
             <thead><tr><th className={th}>Refund no.</th><th className={th}>Challan no.</th><th className={th}>Department</th><th className={th}>Payer</th><th className={thR}>Paid (₹)</th><th className={thR}>Refund (₹)</th><th className={th}>Reason / justification</th><th className={th}>Officer</th><th className={thR}>Decision</th></tr></thead>
             <tbody>
               {s.refunds.slice().reverse().map((r) => (
-                <tr key={r.id} className={trHover}>
+                <tr key={r.id} {...rec({ kind: "refund", id: r.id }, r.id)}>
                   <td className={td + " whitespace-nowrap font-medium"}>{r.id}</td>
                   <td className={td + " whitespace-nowrap"}>{r.no}</td>
                   <td className={td}>{r.dept}</td>
@@ -83,7 +70,7 @@ export default function SupervisorPage() {
             <thead><tr><th className={th}>Date</th><th className={th}>Type</th><th className={th}>Detail</th></tr></thead>
             <tbody>
               {ex.map((e, i) => (
-                <tr key={i} className={trHover}>
+                <tr key={i} {...rec({ kind: "info", eyebrow: `Exception · ${e.sev === "high" ? "high priority" : "review"}`, title: e.t, rows: [["Date", e.d], ["Detail", e.x]], challans: e.x.match(/GHADC\/[^\s·]+/g) ?? undefined }, e.t)}>
                   <td className={td + " whitespace-nowrap"}>{e.d}</td>
                   <td className={td}><Badge s={e.sev === "high" ? "Rejected" : "Pending"}>{e.t}</Badge></td>
                   <td className={td}>{e.x}</td>
@@ -99,7 +86,7 @@ export default function SupervisorPage() {
             <thead><tr><th className={th}>Code</th><th className={th}>Department</th><th className={th}>Service</th><th className={th}>Head of account</th><th className={th}>Tally ledger</th><th className={thR}>Fixed rate</th></tr></thead>
             <tbody>
               {SERVICES.map((x) => (
-                <tr key={x.code} className={trHover}><td className={td}>{x.code}</td><td className={td}>{x.dept}</td><td className={td}>{x.name}</td><td className={td}>{x.hoa}</td><td className={td}>{x.ledger}</td><td className={tdR}>{x.rate ? "₹" + x.rate : "—"}</td></tr>
+                <tr key={x.code} {...rec({ kind: "info", eyebrow: `Service · code ${x.code}`, title: x.name, rows: [["Department", x.dept], ["Head of account", x.hoa], ["Tally ledger", x.ledger], ["Fixed rate", x.rate ? `₹${inr(x.rate)}` : "Variable"]], challans: s.challans.filter((c) => c.items.some((it) => it.code === x.code)).map((c) => c.no) }, x.name)}><td className={td}>{x.code}</td><td className={td}>{x.dept}</td><td className={td}>{x.name}</td><td className={td}>{x.hoa}</td><td className={td}>{x.ledger}</td><td className={tdR}>{x.rate ? "₹" + x.rate : "—"}</td></tr>
               ))}
             </tbody>
           </Table>
@@ -110,7 +97,7 @@ export default function SupervisorPage() {
             <thead><tr><th className={th}>Officer ID</th><th className={th}>Name</th><th className={th}>Department</th><th className={thR}>Services</th></tr></thead>
             <tbody>
               {DEPTS.map((d) => (
-                <tr key={d} className={trHover}><td className={td + " font-medium"}>{OFF[d].id}</td><td className={td}>{OFF[d].name}</td><td className={td}>{d}</td><td className={tdR}>{SERVICES.filter((x) => x.dept === d).length}</td></tr>
+                <tr key={d} {...rec({ kind: "info", eyebrow: "Assessing officer", title: `${OFF[d].name} · ${OFF[d].id}`, rows: [["Department", d], ["Services", SERVICES.filter((x) => x.dept === d).length], ["Challans issued", s.challans.filter((c) => c.officer.id === OFF[d].id).length]], challans: s.challans.filter((c) => c.officer.id === OFF[d].id).map((c) => c.no) }, OFF[d].name)}><td className={td + " font-medium"}>{OFF[d].id}</td><td className={td}>{OFF[d].name}</td><td className={td}>{d}</td><td className={tdR}>{SERVICES.filter((x) => x.dept === d).length}</td></tr>
               ))}
             </tbody>
           </Table>
@@ -121,13 +108,14 @@ export default function SupervisorPage() {
             <thead><tr><th className={th}>Date</th><th className={th}>Time</th><th className={th}>User</th><th className={th}>Action</th><th className={th}>Reference</th></tr></thead>
             <tbody>
               {s.audit.slice(0, 200).map((a, i) => (
-                <tr key={i} className={trHover}><td className={td + " whitespace-nowrap"}>{dmy(a.date)}</td><td className={td}>{a.ts}</td><td className={td}>{a.user}</td><td className={td}>{a.action}</td><td className={td + " whitespace-nowrap"}>{a.ref}</td></tr>
+                <tr key={i} {...rec({ kind: "info", eyebrow: "Activity log", title: a.action, rows: [["Date", `${dmy(a.date)} ${a.ts}`], ["User", a.user], ["Reference", a.ref || "—"]], challans: findChallan(s, a.ref) ? [findChallan(s, a.ref)!.no] : undefined }, a.action)}><td className={td + " whitespace-nowrap"}>{dmy(a.date)}</td><td className={td}>{a.ts}</td><td className={td}>{a.user}</td><td className={td}>{a.action}</td><td className={td + " whitespace-nowrap"}>{a.ref}</td></tr>
               ))}
               {!s.audit.length && <Empty cols={5}>No activity yet</Empty>}
             </tbody>
           </Table>
         )}
       </Card>
+      )}
 
       <DecisionModal key={dec ? dec.id + dec.ok : "none"} dec={dec} onClose={() => setDec(null)} />
     </>

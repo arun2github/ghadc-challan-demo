@@ -1,18 +1,24 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Banknote, CheckCircle2, Lock, Printer, ScanLine, Store } from "lucide-react";
+import { CheckCircle2, Lock, Printer, ScanLine, Store } from "lucide-react";
 import { useApp } from "@/lib/store";
+import { useRecord } from "@/components/RecordView";
+import { DeskDashboard } from "@/components/DeskDashboard";
+import { getDesk, setDesk } from "@/lib/session";
+import { screenOf, useDeskView } from "@/lib/deskNav";
 import { digits, dmy, inr, nowHM, words } from "@/lib/format";
 import { CN, COUNTERS } from "@/lib/masters";
 import { ctr, displayStatus, findChallan, log, paidAt, payable, sum } from "@/lib/sel";
 import { markPaid } from "@/lib/seed";
 import { ChallanSheet, OrgHead, PrintSheet } from "@/components/ChallanSheet";
-import { Badge, Button, Card, Confirm, ConfirmState, Empty, Input, KV, Kpi, Modal, Msg, PageHeader, Select, Table, td, tdR, tfoot, th, thR, trHover } from "@/components/ui";
+import { Badge, Button, Card, Confirm, ConfirmState, Empty, Input, KV, Modal, Msg, PageHeader, Select, Table, td, tdR, tfoot, th, thR } from "@/components/ui";
 
 export default function TellerPage() {
   const { s, mutate, toast } = useApp();
-  const [k, setK] = useState<string>("C1");
+  const rec = useRecord();
+  const screen = useDeskView("teller");
+  const [k, setK] = useState<string>(() => getDesk()?.counter ?? "C1");
   const [q, setQ] = useState("");
   const [found, setFound] = useState<string | null>(null);
   const [err, setErr] = useState("");
@@ -87,11 +93,11 @@ export default function TellerPage() {
     <>
       <PageHeader
         icon={<Store size={22} />}
-        title="Teller · Cash counter"
+        title={screen === "dashboard" ? "Teller · Cash counter" : screenOf("teller", screen).label}
         sub={<span className="inline-flex flex-wrap items-center gap-2">{CN[k]} <Badge s={cl ? "Closed" : "Open"} /> <span>Cash only – collected at GHADC office, Tura</span></span>}
         actions={
           <>
-            <Select aria-label="Counter" className="w-auto min-w-[150px]" value={k} onChange={(e) => { setK(e.target.value); setFound(null); setDone(null); setErr(""); }}>
+            <Select aria-label="Counter" className="w-auto min-w-[150px]" value={k} onChange={(e) => { setK(e.target.value); setDesk({ role: "teller", counter: e.target.value }); setFound(null); setDone(null); setErr(""); }}>
               {COUNTERS.map((x) => <option key={x} value={x}>{CN[x]}</option>)}
             </Select>
             {cl ? (
@@ -103,14 +109,11 @@ export default function TellerPage() {
         }
       />
 
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Kpi label="Received today" value={l.length} sub="challans" icon={<CheckCircle2 size={16} />} />
-        <Kpi tone="navy" label="Cash in drawer" value={`₹${inr(sum(l))}`} sub={words(sum(l))} icon={<Banknote size={16} />} />
-        <Kpi tone="gold" label="Counter status" value={cl ? "Closed" : "Open"} sub={cl ? `Closed at ${ctr(s, s.today, k).at}` : "Accepting payments"} icon={<Lock size={16} />} />
-      </div>
+      {screen === "dashboard" && <DeskDashboard role="teller" counter={k} />}
 
-      <div className="grid items-start gap-5 xl:grid-cols-2">
-        <Card title="Receive payment">
+      <div className="grid items-start gap-5">
+        {screen === "receive" && (
+        <Card title="Receive payment" className="max-w-3xl">
           {cl ? (
             <Msg kind="info">This counter is closed for today.</Msg>
           ) : (
@@ -181,13 +184,15 @@ export default function TellerPage() {
             </div>
           )}
         </Card>
+        )}
 
+        {screen === "received" && (
         <Card title="Received today" actions={<span className="num text-sm font-semibold text-navy-800">₹{inr(sum(l))}</span>} bodyClass="p-3">
           <Table>
             <thead><tr><th className={th}>Time</th><th className={th}>Challan no.</th><th className={th}>Payer</th><th className={thR}>Amount (₹)</th></tr></thead>
             <tbody>
               {l.slice().reverse().map((x) => (
-                <tr key={x.no} className={trHover}>
+                <tr key={x.no} {...rec({ kind: "challan", no: x.no }, x.no)}>
                   <td className={td}>{x.paidTime}</td>
                   <td className={td + " whitespace-nowrap"}><button type="button" onClick={() => setReceipt(x.no)} className="cursor-pointer font-medium text-navy-600 hover:underline">{x.no}</button></td>
                   <td className={td}>{x.payer}<div className="text-xs text-slate-500">{x.dept}</div></td>
@@ -198,6 +203,7 @@ export default function TellerPage() {
             </tbody>
           </Table>
         </Card>
+        )}
       </div>
 
       {/* Day-end statement */}

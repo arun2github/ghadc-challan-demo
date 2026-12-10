@@ -1,23 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import {
-  Banknote,
-  Building2,
-  Calculator,
   CalendarDays,
-  LayoutDashboard,
   Menu,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Repeat,
+  Check,
+  ChevronDown,
+  LayoutGrid,
   RotateCcw,
   ScanSearch,
-  ShieldCheck,
-  Store,
   Sun,
   X,
 } from "lucide-react";
@@ -25,6 +23,10 @@ import { useApp } from "@/lib/store";
 import { dmy } from "@/lib/format";
 import { COUNTERS, ROLES } from "@/lib/masters";
 import { ctr } from "@/lib/sel";
+import { setDesk, useDesk } from "@/lib/session";
+import { DESK_MENU, screenOf, setDeskView, useDeskView } from "@/lib/deskNav";
+import { ROLE_LOOK, RolePicker } from "./RolePicker";
+import { RecordProvider } from "./RecordView";
 import { Confirm, ConfirmState, cx } from "./ui";
 
 /** Set to "/ghadc-logo.png" after placing the official seal in /public. */
@@ -46,7 +48,8 @@ export function Seal({ size = 52 }: { size?: number }) {
   );
 }
 
-const ICON = { department: Building2, teller: Store, cashier: Banknote, accountant: Calculator, supervisor: ShieldCheck } as const;
+/** The desk screen that carries the live count badge in the sidebar. */
+const BADGE_ON = { department: "register", teller: "receive", cashier: "counters", accountant: "refunds", supervisor: "approvals" } as const;
 const THEME_KEY = "ghadc_theme";
 const SIDEBAR_KEY = "ghadc_sidebar_min";
 
@@ -60,7 +63,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [dark, setDark] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmState>(null);
   const active = (h: string) => (h === "/" ? path === "/" : path.startsWith(h));
-  const role = ROLES.find((r) => path.startsWith("/" + r.key));
+  const desk = useDesk();
+  const pathRole = ROLES.find((r) => path.startsWith("/" + r.key));
+  const role = ROLES.find((r) => r.key === desk?.role);
+  const screen = useDeskView(role?.key);
+
+  // a deep link to another desk (e.g. /teller) switches the signed-in desk to it
+  useEffect(() => {
+    if (desk && pathRole && desk.role !== pathRole.key) setDesk({ role: pathRole.key });
+  }, [desk, pathRole]);
 
   // restore saved preferences (theme class itself is applied before paint by the script in layout.tsx)
   useEffect(() => {
@@ -92,16 +103,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     supervisor: { n: s.refunds.filter((r) => r.state === "Requested").length, tone: "bg-rose-100 text-rose-700" },
   };
 
-  const title = path === "/" ? "Dashboard" : path.startsWith("/verify") ? "Verify challan" : (role?.label ?? "");
+  const title = path.startsWith("/verify") ? "Verify challan" : (pathRole ? (pathRole.key === role?.key && screen !== "dashboard" ? `${pathRole.label} · ${screenOf(pathRole.key, screen).label}` : `${pathRole.label} desk`) : "");
 
   /** collapsed = icon-only rail (desktop only; the mobile drawer is always expanded) */
   const sidebar = (collapsed: boolean) => {
-    const item = (href: string, label: string, I: React.ElementType, b?: B) => {
-      const on = active(href);
+    const item = (href: string, label: string, I: React.ElementType, b?: B, onSel?: boolean, go?: () => void) => {
+      const on = onSel ?? active(href);
       return (
         <Link
           key={href}
           href={href}
+          onClick={go}
           title={collapsed ? label : undefined}
           aria-label={collapsed ? label : undefined}
           aria-current={on ? "page" : undefined}
@@ -131,7 +143,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
     return (
       <div className="flex h-full flex-col">
-        <Link href="/" className={cx("flex items-center gap-2.5 pb-5 pt-5", collapsed ? "justify-center px-2" : "px-4")} title="GHADC e-Challan">
+        <Link href={role ? "/" + role.key : "/"} className={cx("flex items-center gap-2.5 pb-5 pt-5", collapsed ? "justify-center px-2" : "px-4")} title="GHADC e-Challan">
           <Seal size={collapsed ? 38 : 38} />
           {!collapsed && (
             <div className="min-w-0 leading-tight">
@@ -142,11 +154,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
 
         <nav aria-label="Main" className={cx("flex-1 space-y-5 overflow-y-auto pb-4", collapsed ? "px-2" : "px-3")}>
-          <div className="space-y-1">{item("/", "Dashboard", LayoutDashboard)}</div>
-          <div>
-            {heading("Desks")}
-            <div className="space-y-0.5">{ROLES.map((r) => item("/" + r.key, r.label, ICON[r.key], badge[r.key]))}</div>
-          </div>
+          {role && (
+            <div>
+              {heading(`${role.label} desk`)}
+              <div className="space-y-0.5">
+                {DESK_MENU[role.key].map((m) =>
+                  item(
+                    "/" + role.key + (m.id === "dashboard" ? "" : "#" + m.id),
+                    m.label,
+                    m.icon,
+                    m.id === BADGE_ON[role.key] ? badge[role.key] : undefined,
+                    path === "/" + role.key && screen === m.id,
+                    () => setDeskView(role.key, m.id),
+                  ),
+                )}
+              </div>
+            </div>
+          )}
           <div>
             {heading("Tools")}
             <div className="space-y-1">{item("/verify", "Verify challan", ScanSearch)}</div>
@@ -181,7 +205,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const iconBtn = "flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900";
 
+  // no desk chosen yet: the entry screen replaces the whole shell (Verify stays reachable on its own)
+  if (!desk && !path.startsWith("/verify")) return <RolePicker />;
+
   return (
+    <RecordProvider>
     <div className="flex min-h-screen">
       {/* Sidebar: rail or full on desktop, drawer on mobile */}
       <aside
@@ -224,11 +252,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button type="button" onClick={toggleTheme} aria-label={dark ? "Switch to light theme" : "Switch to dark theme"} title={dark ? "Light theme" : "Dark theme"} className={iconBtn}>
               {dark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
-            {!role && (
+            {role?.key === "department" && !path.startsWith("/department") && (
               <Link href="/department" className="hidden h-9 items-center gap-1.5 rounded-full bg-brand-700 px-4 text-[14px] font-medium text-white transition-[transform,background-color] hover:bg-brand-600 active:scale-[0.96] sm:inline-flex">
                 <Plus size={16} /> New challan
               </Link>
             )}
+            {role && <DeskSwitcher current={role.key} />}
             {role && (
               <div className="flex items-center gap-2.5 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-1 sm:pr-3">
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-700 text-xs font-semibold text-white">
@@ -254,6 +283,100 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <Confirm state={confirm} onClose={() => setConfirm(null)} />
+    </div>
+    </RecordProvider>
+  );
+}
+
+/* ---------------- header: switch desk dropdown ---------------- */
+function DeskSwitcher({ current }: { current: (typeof ROLES)[number]["key"] }) {
+  const router = useRouter();
+  const desk = useDesk();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    box.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const choose = (key: (typeof ROLES)[number]["key"]) => {
+    setOpen(false);
+    if (key === current) return;
+    // keep the department / counter picked earlier when coming back to those desks
+    setDesk({ role: key, ...(key === "department" ? { dept: desk?.dept } : {}), ...(key === "teller" ? { counter: desk?.counter } : {}) });
+    setDeskView(key, "dashboard");
+    router.push("/" + key);
+  };
+
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const items = [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"], [role="menuitem"]') ?? [])];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+  };
+
+  return (
+    <div ref={box} className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Switch desk"
+        title="Switch desk"
+        className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-navy-50 px-3 text-[14px] font-medium text-navy-600 transition-[background-color,transform] hover:bg-navy-100 active:scale-[0.96] sm:px-4"
+      >
+        <Repeat size={16} />
+        <span className="hidden sm:inline">Switch desk</span>
+        <ChevronDown size={15} className={cx("hidden transition-transform duration-200 sm:block", open && "rotate-180")} />
+      </button>
+
+      {open && (
+        <div role="menu" aria-label="Switch desk" onKeyDown={onMenuKey} className="modal-in absolute right-0 top-12 z-50 w-[290px] overflow-hidden rounded-[18px] border border-black/[.06] bg-white p-1.5 shadow-[0_20px_50px_-12px_rgba(0,0,0,.28)]">
+          <div className="px-3 pb-1.5 pt-2 text-[11.5px] font-semibold uppercase tracking-[0.1em] text-slate-400">Switch desk</div>
+          {ROLES.map((r) => {
+            const { I, tile } = ROLE_LOOK[r.key];
+            const on = r.key === current;
+            return (
+              <button
+                key={r.key}
+                type="button"
+                role="menuitemradio"
+                aria-checked={on}
+                onClick={() => choose(r.key)}
+                className={cx("flex w-full cursor-pointer items-center gap-3 rounded-[12px] px-2.5 py-2 text-left outline-none transition-colors hover:bg-slate-100 focus-visible:bg-slate-100", on && "bg-navy-50/70")}
+              >
+                <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]", tile)}><I size={17} /></span>
+                <span className="min-w-0 flex-1 leading-tight">
+                  <span className="block text-[14px] font-semibold text-slate-900">{r.label}</span>
+                  <span className="block truncate text-[12px] text-slate-500">{r.user}</span>
+                </span>
+                {on && <Check size={17} className="shrink-0 text-brand-700" />}
+              </button>
+            );
+          })}
+          <div className="my-1 h-px bg-slate-100" />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => { setOpen(false); setDesk(null); }}
+            className="flex w-full cursor-pointer items-center gap-3 rounded-[12px] px-2.5 py-2 text-left text-[13.5px] font-medium text-navy-600 outline-none transition-colors hover:bg-navy-50 focus-visible:bg-navy-50"
+          >
+            <span className="flex h-9 w-9 items-center justify-center"><LayoutGrid size={17} /></span>
+            All desks…
+          </button>
+        </div>
+      )}
     </div>
   );
 }

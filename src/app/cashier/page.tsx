@@ -1,22 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import { Banknote, FileText, Landmark, Lock, Plus, Printer, Trash2, Upload, Wallet } from "lucide-react";
+import { FileText, Lock, Plus, Printer, Trash2, Upload, Wallet } from "lucide-react";
 import { useApp } from "@/lib/store";
+import { useRecord } from "@/components/RecordView";
+import { DeskDashboard } from "@/components/DeskDashboard";
+import { screenOf, useDeskView } from "@/lib/deskNav";
 import { digits, dmy, inr, nowHM } from "@/lib/format";
 import { BANKS, CN, COUNTERS } from "@/lib/masters";
 import { closedDay, ctr, log, paidAt, sum } from "@/lib/sel";
 import { OrgHead, PrintSheet } from "@/components/ChallanSheet";
-import { Badge, Button, Card, Confirm, ConfirmState, Field, Input, Kpi, Modal, Msg, PageHeader, Select, Table, td, tdR, tfoot, th, thR, trHover } from "@/components/ui";
+import { Badge, Button, Card, Confirm, ConfirmState, Field, Input, Kpi, Modal, Msg, PageHeader, Select, Table, td, tdR, tfoot, th, thR } from "@/components/ui";
 
 type DpLine = { bank: string; slip: string; amt: string; file: string; url: string };
 const dpBlank = (): DpLine => ({ bank: BANKS[0], slip: "", amt: "", file: "", url: "" });
 
 export default function CashierPage() {
   const { s, mutate, toast } = useApp();
+  const rec = useRecord();
   const d = s.today;
   const shut = closedDay(s, d);
   const dep = s.dep[d];
+  const screen = useDeskView("cashier");
   const [recv, setRecv] = useState<string | null>(null);
   const [rep, setRep] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmState>(null);
@@ -39,30 +44,51 @@ export default function CashierPage() {
     });
   }
 
+  const reportTables = (
+    <>
+          <Table>
+            <thead><tr><th className={th}>Counter</th><th className={thR}>Challans</th><th className={thR}>System (₹)</th><th className={thR}>Received (₹)</th><th className={thR}>Diff (₹)</th><th className={th}>Remarks</th></tr></thead>
+            <tbody>
+              {R.map((r) => (
+                <tr key={r.k}><td className={td}>{CN[r.k]}</td><td className={tdR}>{r.n}</td><td className={tdR}>{inr(r.t)}</td><td className={tdR}>{r.h ? inr(r.h.counted) : "—"}</td><td className={tdR}>{r.h ? inr(r.h.var) : "—"}</td><td className={td}>{r.h?.rm}</td></tr>
+              ))}
+            </tbody>
+            <tfoot className={tfoot}><tr><td className={td}>Total</td><td className={tdR}>{R.reduce((a, r) => a + r.n, 0)}</td><td className={tdR}>{inr(sys)}</td><td className={tdR}>{inr(acc)}</td><td className={tdR}>{inr(acc - sys)}</td><td className={td}></td></tr></tfoot>
+          </Table>
+          {dep ? (
+            <div className="mt-4">
+              <Table>
+                <thead><tr><th className={th}>Bank deposit · {dmy(dep.date)}</th><th className={th}>Slip no.</th><th className={thR}>Amount (₹)</th></tr></thead>
+                <tbody>{dep.lines.map((x, i) => <tr key={i}><td className={td}>{x.bank}</td><td className={td}>{x.slip}</td><td className={tdR}>{inr(x.amount)}</td></tr>)}</tbody>
+                <tfoot className={tfoot}><tr><td className={td} colSpan={2}>Total deposited</td><td className={tdR}>{inr(dep.amount)}</td></tr></tfoot>
+              </Table>
+            </div>
+          ) : (
+            <p className="mt-3 text-sm">Bank deposit: —</p>
+          )}
+    </>
+  );
+
   return (
     <>
       <PageHeader
         icon={<Wallet size={22} />}
-        title="Cashier"
+        title={screen === "dashboard" ? "Cashier" : screenOf("cashier", screen).label}
         sub={<>Cash hand-over, day close and bank deposit · {dmy(d)}</>}
         actions={<Button variant="outline" onClick={() => setRep(true)}><FileText size={15} /> Daily collection report</Button>}
       />
 
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="As per system" value={`₹${inr(sys)}`} sub={`${R.reduce((a, r) => a + r.n, 0)} challans paid`} icon={<FileText size={16} />} />
-        <Kpi tone="navy" label="Cash received" value={`₹${inr(acc)}`} sub={`${R.filter((r) => r.h).length} of ${R.length} counters`} icon={<Banknote size={16} />} />
-        <Kpi tone="gold" label="Day status" value={shut ? "Closed" : "Open"} sub={shut ? `at ${s.days[d].at}` : `${unpaid} challans still unpaid`} icon={<Lock size={16} />} />
-        <Kpi tone="green" label="Bank deposit" value={dep ? `₹${inr(dep.amount)}` : "Pending"} sub={dep ? `${dep.lines.length} bank(s)` : "After day close"} icon={<Landmark size={16} />} />
-      </div>
+      {screen === "dashboard" && <DeskDashboard role="cashier" />}
 
-      <Card title="Step 1 · Receive cash from counters" actions={<span className="text-xs text-slate-500">A counter must be closed by its teller first</span>}>
+      {screen === "counters" && (
+      <Card title="Receive cash from counters" actions={<span className="text-xs text-slate-500">A counter must be closed by its teller first</span>}>
         <Table>
           <thead>
             <tr><th className={th}>Counter</th><th className={th}>Status</th><th className={thR}>Challans</th><th className={thR}>As per system (₹)</th><th className={thR}>Cash received (₹)</th><th className={thR}>Difference (₹)</th><th className={thR}>Action</th></tr>
           </thead>
           <tbody>
             {R.map((r) => (
-              <tr key={r.k} className={trHover}>
+              <tr key={r.k} {...rec({ kind: "info", eyebrow: `Cash counter · ${dmy(d)}`, title: CN[r.k], badge: r.cl ? "Closed" : "Open", rows: [["Challans paid", r.n], ["As per system", `₹${inr(r.t)}`], ["Cash received", r.h ? `₹${inr(r.h.counted)} at ${r.h.at}` : "Not yet"], ["Copy 1 slips", r.h ? `${r.h.copies} of ${r.h.n}` : "—"], ["Difference", r.h ? `₹${inr(r.h.var)}` : "—"], ["Remarks", r.h?.rm || "—"]], challans: paidAt(s, d, r.k).map((c) => c.no) }, CN[r.k])}>
                 <td className={td + " font-medium"}>{CN[r.k]}</td>
                 <td className={td}><Badge s={r.cl ? "Closed" : "Open"} /></td>
                 <td className={tdR}>{r.n}</td>
@@ -90,8 +116,10 @@ export default function CashierPage() {
           )}
         </div>
       </Card>
+      )}
 
-      <Card className="mt-5" title="Step 2 · Bank deposit">
+      {screen === "deposit" && (
+      <Card title="Bank deposit">
         {!shut ? (
           <p className="text-sm text-slate-500">Available after the day is closed.</p>
         ) : dep ? (
@@ -108,32 +136,20 @@ export default function CashierPage() {
           <DepositForm acc={acc} />
         )}
       </Card>
+      )}
+
+      {screen === "report" && (
+        <Card title={`Daily collection report · ${dmy(d)}`} actions={<Button variant="outline" onClick={() => setRep(true)}><Printer size={15} /> Print</Button>}>
+          {reportTables}
+        </Card>
+      )}
 
       <ReceiveModal key={recv ?? "none"} k={recv} onClose={() => setRecv(null)} />
 
       <Modal open={rep} onClose={() => setRep(false)} wide title="Daily collection report" footer={<><Button variant="outline" onClick={() => setRep(false)}>Close</Button><Button onClick={() => window.print()}><Printer size={15} /> Print</Button></>}>
         <PrintSheet>
           <OrgHead title={`Daily Collection Report · ${dmy(d)}`} />
-          <Table>
-            <thead><tr><th className={th}>Counter</th><th className={thR}>Challans</th><th className={thR}>System (₹)</th><th className={thR}>Received (₹)</th><th className={thR}>Diff (₹)</th><th className={th}>Remarks</th></tr></thead>
-            <tbody>
-              {R.map((r) => (
-                <tr key={r.k}><td className={td}>{CN[r.k]}</td><td className={tdR}>{r.n}</td><td className={tdR}>{inr(r.t)}</td><td className={tdR}>{r.h ? inr(r.h.counted) : "—"}</td><td className={tdR}>{r.h ? inr(r.h.var) : "—"}</td><td className={td}>{r.h?.rm}</td></tr>
-              ))}
-            </tbody>
-            <tfoot className={tfoot}><tr><td className={td}>Total</td><td className={tdR}>{R.reduce((a, r) => a + r.n, 0)}</td><td className={tdR}>{inr(sys)}</td><td className={tdR}>{inr(acc)}</td><td className={tdR}>{inr(acc - sys)}</td><td className={td}></td></tr></tfoot>
-          </Table>
-          {dep ? (
-            <div className="mt-4">
-              <Table>
-                <thead><tr><th className={th}>Bank deposit · {dmy(dep.date)}</th><th className={th}>Slip no.</th><th className={thR}>Amount (₹)</th></tr></thead>
-                <tbody>{dep.lines.map((x, i) => <tr key={i}><td className={td}>{x.bank}</td><td className={td}>{x.slip}</td><td className={tdR}>{inr(x.amount)}</td></tr>)}</tbody>
-                <tfoot className={tfoot}><tr><td className={td} colSpan={2}>Total deposited</td><td className={tdR}>{inr(dep.amount)}</td></tr></tfoot>
-              </Table>
-            </div>
-          ) : (
-            <p className="mt-3 text-sm">Bank deposit: —</p>
-          )}
+          {reportTables}
           <div className="mt-12 flex justify-between text-[13px]"><div>Cashier<br />______________</div><div className="text-right">Accountant<br />______________</div></div>
         </PrintSheet>
       </Modal>

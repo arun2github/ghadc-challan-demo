@@ -22,6 +22,7 @@ export default function AccountantPage() {
   const [d, setD] = useState(dates[0]);
   const [st, setSt] = useState("All");
   const [dept, setDept] = useState("All");
+  const [ld, setLd] = useState(""); // challan list date filter; "" = all dates
   const [v, setV] = useState<View>("list");
   const vv: View = screen === "refunds" ? "rf" : v === "rf" ? "list" : v;
   const [tally, setTally] = useState(false);
@@ -36,7 +37,9 @@ export default function AccountantPage() {
   const rec = COUNTERS.every((k) => s.hand[d + "|" + k]) ? COUNTERS.reduce((a, k) => a + s.hand[d + "|" + k].counted, 0) : null;
   const dep = s.dep[d];
   const bt = s.batches.find((b) => b.date === d);
-  const rows = all.filter((c) => (st === "All" || c.status === st) && (dept === "All" || c.dept === dept));
+  const rows = s.challans
+    .filter((c) => (!ld || c.date === ld) && (st === "All" || c.status === st) && (dept === "All" || c.dept === dept))
+    .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
   const approved = s.refunds.filter((r) => r.state === "Approved").length;
   const rfRows = s.refunds.filter((r) => r.state === "Approved" || r.state === "Refunded").slice().reverse();
 
@@ -100,6 +103,10 @@ export default function AccountantPage() {
         actions={
           vv === "list" && (
             <>
+              <div className="flex items-center gap-1.5">
+                <Input type="date" aria-label="Filter by date" className="w-auto min-w-[150px]" value={ld} min={dates[dates.length - 1]} max={dates[0]} onChange={(e) => setLd(e.target.value)} />
+                {ld && <Button size="sm" variant="outline" onClick={() => setLd("")}>All dates</Button>}
+              </div>
               <Select aria-label="Status filter" className="w-auto min-w-[130px]" value={st} onChange={(e) => setSt(e.target.value)}>
                 {["All", "Paid", "Unpaid", "Cancelled"].map((x) => <option key={x} value={x}>{x === "Unpaid" ? "Not paid" : x === "All" ? "All status" : x}</option>)}
               </Select>
@@ -113,18 +120,18 @@ export default function AccountantPage() {
       >
         {vv === "list" && (
           <Table>
-            <thead><tr><th className={th}>Challan no.</th><th className={th}>Time</th><th className={th}>Department</th><th className={th}>Officer</th><th className={th}>Service</th><th className={th}>Payer</th><th className={thR}>Amount (₹)</th><th className={th}>Status</th><th className={th}>Paid at</th></tr></thead>
+            <thead><tr><th className={th}>Challan no.</th><th className={th}>Date</th><th className={th}>Department</th><th className={th}>Officer</th><th className={th}>Service</th><th className={th}>Payer</th><th className={thR}>Amount (₹)</th><th className={th}>Status</th><th className={th}>Paid at</th></tr></thead>
             <tbody>
               {rows.map((c) => (
                 <tr key={c.no} {...openRow({ kind: "challan", no: c.no }, c.no)}>
-                  <td className={td + " whitespace-nowrap font-medium"}>{c.no}</td><td className={td}>{c.time}</td><td className={td}>{c.dept}</td><td className={td + " whitespace-nowrap"}>{c.officer.id}</td>
+                  <td className={td + " whitespace-nowrap font-medium"}>{c.no}</td><td className={td + " whitespace-nowrap"}>{dmy(c.date)}<div className="text-xs text-slate-500">{c.time}</div></td><td className={td}>{c.dept}</td><td className={td + " whitespace-nowrap"}>{c.officer.id}</td>
                   <td className={td}>{svcSum(c)}</td><td className={td}>{c.payer}</td><td className={tdR}>{inr(c.amt)}</td><td className={td}><Badge s={displayStatus(s, c)} /></td>
                   <td className={td + " whitespace-nowrap"}>{c.status === "Paid" ? `${CN[c.counter!]}, ${c.paidTime}` : ""}</td>
                 </tr>
               ))}
               {!rows.length && <Empty cols={9}>No challans</Empty>}
             </tbody>
-            <tfoot className={tfoot}><tr><td className={td} colSpan={6}>{rows.length} challans</td><td className={tdR}>{inr(sum(rows.filter((c) => c.status !== "Cancelled")))}</td><td className={td} colSpan={2}></td></tr></tfoot>
+            <tfoot className={tfoot}><tr><td className={td} colSpan={6}>{rows.length} challans · {ld ? dmy(ld) : "all dates"}</td><td className={tdR}>{inr(sum(rows.filter((c) => c.status !== "Cancelled")))}</td><td className={td} colSpan={2}></td></tr></tfoot>
           </Table>
         )}
 
